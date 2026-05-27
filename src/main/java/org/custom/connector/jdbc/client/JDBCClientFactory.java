@@ -17,10 +17,10 @@ public class JDBCClientFactory implements AbstractFactory<JDBCClient> {
     String driver = secrets.getOrDefault("driver", null);
 
     switch (driver) {
-      case "mysql":
-        return new MySQLClient(secrets);
+      case "sqlite":
+        return new SQLiteClient(secrets);
       default:
-        throw new NotImplementedException("JDBC Driver: " + driver + " is not yet implemented");
+        throw new NotImplementedException("Only sqlite is supported. Received driver: " + driver);
     }
   }
 }

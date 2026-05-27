@@ -3,45 +3,61 @@
 
 package org.custom.connector.jdbc;
 
-import com.amazonaws.appflow.custom.connector.lambda.handler.BaseLambdaConnectorHandler;
 import com.amazonaws.appflow.custom.connector.model.ImmutableConnectorContext;
 import com.amazonaws.appflow.custom.connector.model.credentials.AuthenticationType;
 import com.amazonaws.appflow.custom.connector.model.credentials.ImmutableCredentials;
 import com.amazonaws.appflow.custom.connector.model.metadata.ImmutableListEntitiesRequest;
-import com.amazonaws.appflow.custom.connector.model.metadata.ListEntitiesRequest;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import org.custom.connector.jdbc.handler.JDBCConnectorLambdaHandler;
-import org.custom.connector.jdbc.utils.TestContext;
+import org.custom.connector.jdbc.client.SQLiteClient;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
 
-import java.io.ByteArrayInputStream;
-import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.Statement;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class ListEntitiesRequestTest {
   @Test
-  void testListEntitiesRequest() throws JsonProcessingException {
-    // arrange
-    final ObjectMapper objectMapper = new ObjectMapper();
-    final BaseLambdaConnectorHandler requestHandler = new JDBCConnectorLambdaHandler();
+  void listsSqliteTables() throws Exception {
+    Path dbPath = Files.createTempFile("sqlite-entities", ".db");
+    SQLiteClient client = new SQLiteClient(credentials(dbPath));
 
-    // act
-    ListEntitiesRequest req = ImmutableListEntitiesRequest.builder()
-      .connectorContext(
-        ImmutableConnectorContext.builder()
-          .apiVersion("v1")
-          .credentials(
-            ImmutableCredentials.builder().secretArn("your-secret-arn")
-              .authenticationType(AuthenticationType.CustomAuth)
-              .build())
+    try (Connection connection = client.getConnection(); Statement statement = connection.createStatement()) {
+      statement.execute("CREATE TABLE employees (id INTEGER PRIMARY KEY, firstname TEXT)");
+    }
+
+    List<String> entityNames = client.getEntities(ImmutableListEntitiesRequest.builder()
+      .connectorContext(testConnectorContext())
+      .build())
+      .stream()
+      .map(entity -> entity.entityIdentifier())
+      .collect(Collectors.toList());
+
+    assertTrue(entityNames.contains("employees"));
+    assertEquals(1, entityNames.size());
+  }
+
+  private Map<String, String> credentials(final Path dbPath) {
+    Map<String, String> creds = new HashMap<>();
+    creds.put("driver", "sqlite");
+    creds.put("database", dbPath.toString());
+    return creds;
+  }
+
+  private com.amazonaws.appflow.custom.connector.model.ConnectorContext testConnectorContext() {
+    return ImmutableConnectorContext.builder()
+      .apiVersion("v1")
+      .credentials(
+        ImmutableCredentials.builder()
+          .authenticationType(AuthenticationType.CustomAuth)
+          .secretArn("arn:aws:secretsmanager:us-east-1:123456789012:secret:test")
           .build())
       .build();
-
-    requestHandler.handleRequest(
-      new ByteArrayInputStream(objectMapper.writeValueAsBytes(req)),
-      Mockito.mock(OutputStream.class),
-      new TestContext()
-    );
   }
 }

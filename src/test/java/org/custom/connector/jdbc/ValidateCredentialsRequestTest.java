@@ -3,40 +3,42 @@
 
 package org.custom.connector.jdbc;
 
-import com.amazonaws.appflow.custom.connector.lambda.handler.BaseLambdaConnectorHandler;
-import com.amazonaws.appflow.custom.connector.model.credentials.AuthenticationType;
-import com.amazonaws.appflow.custom.connector.model.credentials.ImmutableCredentials;
-import com.amazonaws.appflow.custom.connector.model.credentials.ImmutableValidateCredentialsRequest;
-import com.amazonaws.appflow.custom.connector.model.credentials.ValidateCredentialsRequest;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import org.custom.connector.jdbc.handler.JDBCConnectorLambdaHandler;
-import org.custom.connector.jdbc.utils.TestContext;
+import org.custom.connector.jdbc.client.SQLiteClient;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
 
-import java.io.ByteArrayInputStream;
-import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.HashMap;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class ValidateCredentialsRequestTest {
   @Test
-  void testValidateCredentialsRequest() throws JsonProcessingException {
-    // arrange
-    final ObjectMapper objectMapper = new ObjectMapper();
-    final BaseLambdaConnectorHandler requestHandler = new JDBCConnectorLambdaHandler();
+  void opensConnectionForSqliteDatabasePath() throws Exception {
+    Path dbPath = Files.createTempFile("sqlite-validate", ".db");
+    SQLiteClient client = new SQLiteClient(credentials(dbPath));
 
-    // act
-    ValidateCredentialsRequest request = ImmutableValidateCredentialsRequest.builder()
-      .credentials(
-        ImmutableCredentials.builder().secretArn("your-secret-arn")
-          .authenticationType(AuthenticationType.CustomAuth)
-          .build())
-      .build();
+    assertDoesNotThrow(() -> {
+      try (Connection ignored = client.getConnection()) {
+      }
+    });
+  }
 
-    requestHandler.handleRequest(
-      new ByteArrayInputStream(objectMapper.writeValueAsBytes(request)),
-      Mockito.mock(OutputStream.class),
-      new TestContext()
-    );
+  @Test
+  void rejectsMissingDatabasePath() {
+    SQLiteClient client = new SQLiteClient(new HashMap<>());
+
+    assertThrows(SQLException.class, client::getConnection);
+  }
+
+  private Map<String, String> credentials(final Path dbPath) {
+    Map<String, String> creds = new HashMap<>();
+    creds.put("driver", "sqlite");
+    creds.put("database", dbPath.toString());
+    return creds;
   }
 }
