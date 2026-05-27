@@ -78,3 +78,56 @@
 - `:memory:` サポート。
 - S3/VFS ベースの SQLite 運用。
 - 追加の性能最適化施策。
+
+## 8. 今後の TODO: Java バージョンアップ
+### 8.1 目的
+- AWS Lambda にデプロイする Java ランタイムを現行の Java 11 から、将来的に Java 17 または Java 21 へ更新する。
+- AL2 ベースのランタイム依存を減らし、長期的な保守性とサポート期間を改善する。
+
+### 8.2 候補
+- 第一候補: Java 21
+  - AWS Lambda の managed runtime として利用可能。
+  - Amazon Linux 2023 ベースのため、将来性が高い。
+- 第二候補: Java 17
+  - Java 11 からの移行差分が比較的小さい。
+  - ただし Amazon Linux 2 ベースであり、長期的には再度見直しが必要になる可能性がある。
+
+### 8.3 変更対象
+- `template.yml`
+  - Lambda Runtime を `java11` から `java17` または `java21` に変更する。
+- `pom.xml`
+  - `maven.compiler.source` / `maven.compiler.target` を更新する。
+  - 必要に応じて `maven.compiler.release` の利用も検討する。
+- `Dockerfile`
+  - ベースイメージを Java 11 から対象バージョンへ更新する。
+- `README.md`
+  - 必要 Java バージョン、ビルド手順、運用前提を更新する。
+
+### 8.4 関連作業
+1. Java 17 / 21 のどちらを採用するか決定する。
+2. ローカル開発環境と CI で対象 JDK を利用できるようにする。
+3. `template.yml` の Lambda Runtime を更新する。
+4. `pom.xml` のコンパイルターゲットを更新する。
+5. `Dockerfile` のベースイメージを更新する。
+6. `mvn test` と `mvn package` を再実行し、ビルドとテストが成功することを確認する。
+7. AWS 上の Lambda でデプロイ後に接続確認を行う。
+8. README の前提条件とデプロイ手順を更新する。
+
+### 8.5 想定される問題点
+- AWS Lambda のランタイム変更により、Amazon Linux 2 から Amazon Linux 2023 へ実行環境が変わる可能性がある。
+- `sqlite-jdbc` はネイティブライブラリを含むため、新しい Lambda 実行環境で実際に接続できるか確認が必要。
+- 依存ライブラリや AppFlow Custom Connector SDK が新しい Java ランタイムで問題なく動作するか事前確認が必要。
+- Java バージョン更新後、ローカルの JDK と Lambda 実行環境の差分で想定外の挙動が出る可能性がある。
+- Java 21 を選ぶ場合、言語機能よりもランタイム差分の影響確認を優先する必要がある。
+
+### 8.6 検証項目
+- `mvn test` が成功すること。
+- `mvn package` が成功し、Lambda 配布物を作成できること。
+- Lambda にデプロイ後、ValidateCredentials が成功すること。
+- SQLite DB ファイルに対する ListEntities / DescribeEntity / QueryData / WriteData が Lambda 上で期待どおり動作すること。
+- Java ランタイム更新後も Secrets Manager からの資格情報取得が期待どおり動作すること。
+
+### 8.7 判断メモ
+- 変更リスクを抑えるなら Java 17。
+- 長期運用とサポート期間を優先するなら Java 21。
+- 実施時は、まず Java 17/21 のどちらかへ上げるためのブランチを切り、Lambda 上の実機確認まで含めて判断する。
